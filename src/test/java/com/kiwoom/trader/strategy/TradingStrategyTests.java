@@ -226,6 +226,61 @@ class TradingStrategyTests {
 		}
 	}
 
+	@Nested
+	@DisplayName("일부만 체결되고 취소된 차수")
+	class Unfinished {
+
+		@Test
+		@DisplayName("1차 매수는 1차 조건이 다시 맞을 때 남은 수량만 산다")
+		void ordersOnlyRemainingOfFirstBuy() {
+			Position partly = Position.none().partlyBought(price(10_000), 3, 47);
+
+			assertThat(decide(quote(9_000, 1_000, 8_900), partly).type()).as("2차 조건으로 넘어가지 않는다")
+				.isEqualTo(Type.WAIT);
+			Decision decision = decide(quote(10_300, 1_000, 10_100), partly);
+			assertThat(decision.type()).isEqualTo(Type.BUY);
+			assertThat(decision.phase()).isEqualTo(1);
+			assertThat(decision.quantity()).isEqualTo(47);
+		}
+
+		@Test
+		@DisplayName("남은 수량까지 체결되면 차수의 체결가는 전체 평균이다")
+		void averagesAllFillsOfPhase() {
+			Position done = Position.none().partlyBought(price(10_000), 10, 40).bought(price(11_000), 40);
+
+			assertThat(done.buysDone()).isEqualTo(1);
+			assertThat(done.quantity()).isEqualTo(50);
+			assertThat(done.lastBuyPrice()).isEqualByComparingTo("10800");
+			assertThat(done.unfinished()).isNull();
+		}
+
+		@Test
+		@DisplayName("매도도 남은 수량만 팔고, 여러 번 취소돼도 이어진다")
+		void ordersOnlyRemainingOfSell() {
+			Position partly = Position.none().bought(price(10_000), 50).bought(price(9_000), 50)
+				.partlySold(price(12_000), 20, 30, TODAY)
+				.partlySold(price(13_000), 20, 10, TODAY);
+
+			assertThat(decide(quote(12_000, 5_000, 12_000), partly).quantity()).isEqualTo(10);
+			Position done = partly.sold(price(14_000), 10, TODAY);
+			assertThat(done.sellsDone()).isEqualTo(1);
+			assertThat(done.quantity()).isEqualTo(50);
+			assertThat(done.firstSellPrice()).isEqualByComparingTo("12800");
+		}
+
+		@Test
+		@DisplayName("손절이 일부만 체결되면 차수는 그대로 두고 남은 전부를 다시 판단한다")
+		void keepsPhasesAfterPartialStopLoss() {
+			SellPlan stopLoss = new SellPlan(sellPlan.phases(), percent("5"), Optional.of(percent("20")));
+			Position left = Position.none().bought(price(10_000), 50).liquidated(20, TODAY);
+
+			assertThat(left.sellsDone()).isZero();
+			assertThat(strategy.decide(quote(8_000, 0, 8_000), left, buyPlan, stopLoss, TODAY).quantity())
+				.isEqualTo(30);
+			assertThat(left.liquidated(30, TODAY).closedOn()).isEqualTo(TODAY);
+		}
+	}
+
 	@Test
 	@DisplayName("명세의 전체 예시를 시세 순서대로 재생하면 같은 판단이 나온다")
 	void replaysSpecExample() {

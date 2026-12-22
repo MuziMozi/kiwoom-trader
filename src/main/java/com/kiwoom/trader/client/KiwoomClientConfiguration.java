@@ -48,6 +48,11 @@ class KiwoomClientConfiguration {
 	}
 
 	@Bean
+	KiwoomStockClient kiwoomStockClient(KiwoomQueryClient queryClient) {
+		return new KiwoomStockClient(queryClient);
+	}
+
+	@Bean
 	KiwoomOrderClient kiwoomOrderClient(KiwoomHttp http, KiwoomQueryClient queryClient,
 			KiwoomTokenProvider tokenProvider) {
 		return new KiwoomOrderClient(http, queryClient, tokenProvider);

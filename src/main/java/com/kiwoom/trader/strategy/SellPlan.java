@@ -28,6 +28,9 @@ public record SellPlan(List<Phase> phases, BigDecimal trailingStop, Optional<Big
 		if (phaseIndex == phases.size() - 1) {
 			return position.quantity();
 		}
+		if (position.remainingToOrder(false) > 0) {
+			return Math.min(position.remainingToOrder(false), position.quantity());
+		}
 		long quantity = BigDecimal.valueOf(position.boughtQuantity())
 			.multiply(phases.get(phaseIndex).ratio())
 			.divideToIntegralValue(Percent.HUNDRED)

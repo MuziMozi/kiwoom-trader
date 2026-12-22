@@ -37,5 +37,8 @@ out/
 ### VS Code ###
 .vscode/
 
+### 실제 매매 기준 ###
+/trading-rules.properties
+
 ### 실행 로그 ###
 logs/
