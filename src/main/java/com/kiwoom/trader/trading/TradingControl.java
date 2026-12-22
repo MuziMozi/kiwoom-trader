@@ -8,7 +8,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.kiwoom.trader.client.AccountBalance.Holding;
@@ -129,12 +128,12 @@ public class TradingControl {
 		if (!find(stockCode).isPaused() || orderService.hasUnfinishedOrder(stockCode)) {
 			throw new IllegalStateException("일시정지했고 끝나지 않은 주문이 없는 종목만 맞출 수 있습니다");
 		}
-		Holding holding = holdings().get(stockCode);
-		long quantity = holding == null ? 0 : holding.quantity();
+		Actual actual = holdings().getOrDefault(stockCode, Actual.NONE);
+		long quantity = actual.quantity();
 		if (quantity == positions.read(stockCode).quantity()) {
 			return;
 		}
-		positions.adjust(stockCode, quantity, holding == null ? 0 : holding.averagePurchasePrice(),
+		positions.adjust(stockCode, quantity, actual.averagePrice(),
 				LocalDateTime.now(clock.withZone(KST)));
 		engine.forgetPosition(stockCode);
 		log.info("{} 기록을 실제 잔고 {}주에 맞췄습니다", stockCode, quantity);
@@ -163,12 +162,11 @@ public class TradingControl {
 		if (comparable.isEmpty()) {
 			return List.of();
 		}
-		Map<String, Holding> holdings = holdings();
+		Map<String, Actual> holdings = holdings();
 		List<String> mismatched = new ArrayList<>();
 		for (WatchedStock stock : comparable) {
 			long recorded = positions.read(stock.getStockCode()).quantity();
-			Holding holding = holdings.get(stock.getStockCode());
-			long actual = holding == null ? 0 : holding.quantity();
+			long actual = holdings.getOrDefault(stock.getStockCode(), Actual.NONE).quantity();
 			if (recorded != actual) {
 				pause(stock, "기록은 %d주인데 실제 잔고는 %d주입니다".formatted(recorded, actual));
 				mismatched.add(stock.getStockCode());
@@ -180,11 +178,25 @@ public class TradingControl {
 		return mismatched;
 	}
 
-	private Map<String, Holding> holdings() {
+	/** 키움에 실제로 있는 수량 */
+	private record Actual(long quantity, long averagePrice) {
+
+		private static final Actual NONE = new Actual(0, 0);
+
+		Actual plus(Actual other) {
+			long total = quantity + other.quantity;
+			return total == 0 ? NONE
+					: new Actual(total, (quantity * averagePrice + other.quantity * other.averagePrice) / total);
+		}
+	}
+
+	/** 같은 종목이 여러 줄로 오면 합친다. */
+	private Map<String, Actual> holdings() {
 		return accountClient.getBalance()
 			.holdings()
 			.stream()
-			.collect(Collectors.toMap(Holding::stockCode, Function.identity()));
+			.collect(Collectors.toMap(Holding::stockCode,
+					holding -> new Actual(holding.quantity(), holding.averagePurchasePrice()), Actual::plus));
 	}
 
 	private List<PendingOrder> unconfirmed(List<WatchedStock> stocks, Collection<PendingOrder> approved) {

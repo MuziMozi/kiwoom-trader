@@ -19,21 +19,21 @@ class KiwoomStockClientTests {
 	private final KiwoomStockClient client = new KiwoomStockClient(queryClient);
 
 	@Test
-	@DisplayName("기준가의 부호를 떼고 이름, 시가총액과 함께 읽는다")
+	@DisplayName("기준가의 부호를 떼고, 상장주식 수(천주)로 전일 시가총액(억원)을 계산한다")
 	void readsStock() {
-		respond("{\"stk_nm\":\"테스트종목\",\"base_pric\":\"-9700\",\"mac\":\"1234\"}");
+		respond("{\"stk_nm\":\"테스트종목\",\"base_pric\":\"-9700\",\"flo_stk\":\"12700\"}");
 
-		assertThat(client.getStock("000001")).isEqualTo(new StockInfo("000001", "테스트종목", 9_700, 1_234));
+		assertThat(client.getStock("000001")).isEqualTo(new StockInfo("000001", "테스트종목", 9_700, 1_231));
 	}
 
 	@Test
-	@DisplayName("기준가가 0이거나 시가총액이 비어 있으면 실패한다")
+	@DisplayName("기준가가 0이거나 상장주식 수가 비어 있으면 실패한다")
 	void failsOnMissingValues() {
-		respond("{\"base_pric\":\"0\",\"mac\":\"1\"}");
+		respond("{\"base_pric\":\"0\",\"flo_stk\":\"1\"}");
 		assertThatThrownBy(() -> client.getStock("000001")).isInstanceOf(KiwoomApiException.class);
 
-		respond("{\"base_pric\":\"9700\",\"mac\":\"\"}");
-		assertThatThrownBy(() -> client.getStock("000001")).hasMessageContaining("mac");
+		respond("{\"base_pric\":\"9700\",\"flo_stk\":\"\"}");
+		assertThatThrownBy(() -> client.getStock("000001")).hasMessageContaining("flo_stk");
 	}
 
 	private void respond(String json) {

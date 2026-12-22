@@ -334,6 +334,16 @@ class TradingEngineTests {
 	}
 
 	@Test
+	@DisplayName("잔고가 같은 종목을 여러 줄로 주면 합쳐서 비교한다")
+	void sumsSplitHoldings() {
+		buyFirstPhaseThenStopAndDrop();
+		Holding part = new Holding(STOCK, "테스트종목", 25, 25, 10_000, 9_000, 0, BigDecimal.ZERO);
+		doReturn(new AccountBalance(0, 0, 0, BigDecimal.ZERO, List.of(part, part))).when(accountClient).getBalance();
+
+		assertThat(control.resumeAll(List.of(), Set.of()).mismatched()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("잔고를 확인하지 못하면 다시 시작하지 않는다")
 	void staysStoppedWithoutBalance() {
 		orderService.stop();
