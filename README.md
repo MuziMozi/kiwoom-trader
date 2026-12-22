@@ -27,7 +27,7 @@ gradlew.bat bootRun --args="--kiwoom.check=true"
 
 ### 실시간 시세 확인
 
-장중(09:00~15:30)에 종목코드를 넣고 실행하면 1분 거래금액을 10초마다 로그로 보여 줍니다. 첫 체결이 들어온 1분은 계산하지 않습니다.
+종목코드를 넣고 실행하면 장중에 1분 거래금액을 로그로 보여 주고, 15시 35분이 지나면 키움 1분봉과 자동으로 비교합니다. 결과는 `logs/realtime-check-result.txt`에 남습니다. 전날 밤에 켜 두어도 되지만 PC가 절전 모드로 들어가지 않아야 합니다.
 
 ```
 gradlew.bat bootRun --args="--kiwoom.check-realtime=005930,000660"

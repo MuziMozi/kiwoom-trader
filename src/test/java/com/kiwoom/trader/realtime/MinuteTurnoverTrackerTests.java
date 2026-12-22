@@ -1,6 +1,8 @@
 package com.kiwoom.trader.realtime;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
@@ -106,6 +108,22 @@ class MinuteTurnoverTrackerTests {
 		trade("15:30:10", 10_000, 9_100);
 		trade("15:40:00", 20_000, 9_900);
 		assertThat(volume()).isEqualTo(100);
+	}
+
+	@Test
+	@DisplayName("처음부터 지켜본 1분이 끝나면 그 1분의 최종 값을 알린다")
+	void notifiesClosedMinutes() {
+		List<MinuteTurnover> closed = new ArrayList<>();
+		tracker.onMinuteClosed(closed::add);
+		trade("10:00:10", 10_000, 1_000);
+		trade("10:01:10", 10_100, 1_300);
+		trade("10:01:50", 10_200, 1_400);
+		assertThat(closed).isEmpty();
+
+		trade("10:02:10", 10_300, 1_500);
+
+		assertThat(closed).containsExactly(new MinuteTurnover(STOCK, LocalDateTime.parse("2026-12-22T10:01:00"), 400,
+				10_200, 10_000));
 	}
 
 	private long volume() {

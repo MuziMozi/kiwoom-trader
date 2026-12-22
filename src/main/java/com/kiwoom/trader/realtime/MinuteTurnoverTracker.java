@@ -4,9 +4,12 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /** 체결로 1분 거래금액을 계산한다. 규칙은 docs/spec/minute-turnover.md 에 있다. */
 public class MinuteTurnoverTracker implements RealtimeListener {
@@ -15,6 +18,12 @@ public class MinuteTurnoverTracker implements RealtimeListener {
 	private static final LocalTime LAST_MINUTE = LocalTime.of(15, 30);
 
 	private final Map<String, State> states = new HashMap<>();
+	private final List<Consumer<MinuteTurnover>> minuteListeners = new CopyOnWriteArrayList<>();
+
+	/** 처음부터 끝까지 지켜본 1분이 끝날 때마다 알린다. 다음 구간의 첫 체결이 와야 끝난 것을 안다. */
+	public void onMinuteClosed(Consumer<MinuteTurnover> listener) {
+		minuteListeners.add(listener);
+	}
 
 	@Override
 	public synchronized void onTrade(TradeTick tick) {
@@ -38,6 +47,7 @@ public class MinuteTurnoverTracker implements RealtimeListener {
 			return;
 		}
 		if (minute.isAfter(state.minute)) {
+			latest(tick.stockCode()).ifPresent(closed -> minuteListeners.forEach(listener -> listener.accept(closed)));
 			state.startMinute(minute);
 		}
 		state.lastVolume = tick.cumulativeVolume();
