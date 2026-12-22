@@ -33,8 +33,18 @@ class KiwoomClientConfiguration {
 	}
 
 	@Bean
-	KiwoomAccountClient kiwoomAccountClient(KiwoomHttp http, KiwoomTokenProvider tokenProvider) {
-		return new KiwoomAccountClient(new KiwoomQueryClient(http, tokenProvider, Sleeper::threadSleep));
+	KiwoomQueryClient kiwoomQueryClient(KiwoomHttp http, KiwoomTokenProvider tokenProvider) {
+		return new KiwoomQueryClient(http, tokenProvider, Sleeper::threadSleep);
+	}
+
+	@Bean
+	KiwoomAccountClient kiwoomAccountClient(KiwoomQueryClient queryClient) {
+		return new KiwoomAccountClient(queryClient);
+	}
+
+	@Bean
+	KiwoomChartClient kiwoomChartClient(KiwoomQueryClient queryClient) {
+		return new KiwoomChartClient(queryClient);
 	}
 
 	static KiwoomHttp http(RestClient.Builder builder, KiwoomProperties properties, JsonMapper jsonMapper,

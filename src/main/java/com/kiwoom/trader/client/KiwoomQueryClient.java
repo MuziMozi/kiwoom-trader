@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.kiwoom.trader.client.KiwoomApiException.Reason;
 import com.kiwoom.trader.client.KiwoomHttp.Response;
@@ -33,13 +34,18 @@ class KiwoomQueryClient {
 
 	/** 연속 조회를 끝까지 따라가 모든 페이지를 돌려준다. 중간에 실패하면 일부만 돌려주지 않고 예외를 던진다. */
 	List<JsonNode> queryAll(String apiId, String path, Map<String, String> body) {
+		return queryWhile(apiId, path, body, page -> true);
+	}
+
+	/** 받은 페이지를 보고 더 필요할 때만 다음 페이지를 조회한다. */
+	List<JsonNode> queryWhile(String apiId, String path, Map<String, String> body, Predicate<JsonNode> needsMore) {
 		List<JsonNode> pages = new ArrayList<>();
 		Set<String> usedKeys = new HashSet<>();
 		String nextKey = "";
 		while (pages.size() < MAX_PAGES) {
 			Response response = query(apiId, path, body, nextKey);
 			pages.add(response.body());
-			if (!"Y".equals(response.headers().getFirst("cont-yn"))) {
+			if (!"Y".equals(response.headers().getFirst("cont-yn")) || !needsMore.test(response.body())) {
 				return pages;
 			}
 			nextKey = response.headers().getFirst("next-key");
