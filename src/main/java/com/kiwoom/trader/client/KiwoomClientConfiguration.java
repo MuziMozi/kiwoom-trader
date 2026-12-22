@@ -1,0 +1,37 @@
+package com.kiwoom.trader.client;
+
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Duration;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(KiwoomProperties.class)
+class KiwoomClientConfiguration {
+
+	/** 모의투자 서버. 설정으로 바꿀 수 없게 상수로 둔다. */
+	static final String BASE_URL = "https://mockapi.kiwoom.com";
+
+	@Bean
+	KiwoomAccountClient kiwoomAccountClient(KiwoomProperties properties, JsonMapper jsonMapper) {
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+		requestFactory.setReadTimeout(Duration.ofSeconds(10));
+		return accountClient(RestClient.builder().requestFactory(requestFactory), properties, jsonMapper,
+				Clock.systemUTC(), Sleeper::threadSleep);
+	}
+
+	static KiwoomAccountClient accountClient(RestClient.Builder builder, KiwoomProperties properties,
+			JsonMapper jsonMapper, Clock clock, Sleeper sleeper) {
+		RateLimiter rateLimiter = new RateLimiter(properties.minInterval(), System::nanoTime, sleeper);
+		KiwoomHttp http = new KiwoomHttp(builder.baseUrl(BASE_URL).build(), jsonMapper, rateLimiter);
+		KiwoomTokenProvider tokenProvider = new KiwoomTokenProvider(http, properties, clock);
+		return new KiwoomAccountClient(new KiwoomQueryClient(http, tokenProvider, sleeper));
+	}
+}
