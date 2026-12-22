@@ -72,6 +72,23 @@ public record Position(int buysDone, int sellsDone, long quantity, long boughtQu
 		return reduce(filledQuantity, date, sellsDone, firstSellPrice, lastSellPrice, unfinished);
 	}
 
+	/**
+	 * 직접 매매해 달라진 실제 수량에 맞춘다. 차수는 그대로 둔다.
+	 * @param averagePrice 늘어난 수량을 산 가격으로 볼 값. 줄었으면 쓰지 않는다
+	 */
+	public Position adjustedTo(long actualQuantity, BigDecimal averagePrice, LocalDate date) {
+		if (actualQuantity == quantity) {
+			return this;
+		}
+		if (actualQuantity < quantity) {
+			return liquidated(quantity - actualQuantity, date);
+		}
+		requireFill(averagePrice, actualQuantity - quantity);
+		Position before = closedOn == null ? this : none();
+		return before.addBought(averagePrice, actualQuantity - quantity, before.buysDone, before.lastBuyPrice,
+				before.unfinished);
+	}
+
 	private Position reduce(long filledQuantity, LocalDate date, int sellsDone, BigDecimal firstSellPrice,
 			BigDecimal lastSellPrice, Unfinished unfinished) {
 		if (filledQuantity <= 0 || filledQuantity > quantity) {

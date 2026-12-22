@@ -39,9 +39,12 @@ public class TradingEngine {
 	private final MinuteTurnoverTracker tracker;
 	private final DailyStockInfo stockInfo;
 	private final Optional<TradingStrategy> strategy;
+	private final Positions positionReader;
 	private final Clock clock;
 
 	private volatile List<WatchedStock> stocks = List.of();
+	/** 실제 잔고를 확인하기 전에는 거짓이다. */
+	private volatile boolean started;
 	/** 끝나지 않은 주문이 없을 때만 담고, 주문을 내면 지운다. 그래야 체결된 뒤에 옛 상태로 판단하지 않는다. */
 	private final Map<String, Position> positions = new ConcurrentHashMap<>();
 	/** 아래 둘은 trade 를 부르는 스레드에서만 쓴다. */
@@ -50,13 +53,14 @@ public class TradingEngine {
 
 	TradingEngine(WatchedStockRepository watchedStocks, OrderService orderService, KiwoomRealtimeClient realtimeClient,
 			MinuteTurnoverTracker tracker, DailyStockInfo stockInfo, Optional<TradingStrategy> strategy,
-			Clock clock) {
+			Positions positionReader, Clock clock) {
 		this.watchedStocks = watchedStocks;
 		this.orderService = orderService;
 		this.realtimeClient = realtimeClient;
 		this.tracker = tracker;
 		this.stockInfo = stockInfo;
 		this.strategy = strategy;
+		this.positionReader = positionReader;
 		this.clock = clock;
 	}
 
@@ -71,6 +75,35 @@ public class TradingEngine {
 		}
 	}
 
+	void start() {
+		started = true;
+	}
+
+	boolean isStarted() {
+		return started;
+	}
+
+	void forgetPosition(String stockCode) {
+		positions.remove(stockCode);
+	}
+
+	boolean hasPrice(String stockCode) {
+		return tracker.latestTrade(stockCode).isPresent();
+	}
+
+	/** 지금 매매를 시작하면 나갈 주문. 주문하지는 않는다. */
+	Optional<PendingOrder> pendingOrder(WatchedStock stock) {
+		String stockCode = stock.getStockCode();
+		Optional<LatestTrade> trade = tracker.latestTrade(stockCode);
+		Optional<StockInfo> info = stockInfo.today(stockCode);
+		if (strategy.isEmpty() || trade.isEmpty() || info.isEmpty() || orderService.hasUnfinishedOrder(stockCode)) {
+			return Optional.empty();
+		}
+		Decision decision = decide(stock, trade.get(), info.get(), positionReader.read(stockCode));
+		return decision.type() == Decision.Type.WAIT ? Optional.empty()
+				: Optional.of(new PendingOrder(stockCode, stock.getName(), decision, trade.get().price()));
+	}
+
 	@Scheduled(fixedDelay = 5000)
 	void refreshStockInfo() {
 		stockInfo.refresh(stocks.stream().map(WatchedStock::getStockCode).toList());
@@ -78,12 +111,14 @@ public class TradingEngine {
 
 	@Scheduled(fixedDelay = 100)
 	void trade() {
-		if (strategy.isEmpty() || stocks.isEmpty() || orderService.isStopped()) {
+		if (!started || strategy.isEmpty() || stocks.isEmpty() || orderService.isStopped()) {
 			return;
 		}
 		for (WatchedStock stock : stocks) {
 			try {
-				trade(stock);
+				if (!stock.isPaused()) {
+					trade(stock);
+				}
 			}
 			catch (RuntimeException e) {
 				// 한 종목의 오류로 나머지 종목의 손절까지 멈추면 안 된다
@@ -102,7 +137,8 @@ public class TradingEngine {
 			return;
 		}
 		judgedTrades.put(stockCode, trade.get().sequence());
-		Decision decision = decide(stock, trade.get(), info.get());
+		Decision decision = decide(stock, trade.get(), info.get(),
+				positions.computeIfAbsent(stockCode, positionReader::read));
 		if (decision.type() == Decision.Type.WAIT) {
 			return;
 		}
@@ -123,9 +159,7 @@ public class TradingEngine {
 		return LocalDateTime.now(clock.withZone(KST));
 	}
 
-	private Decision decide(WatchedStock stock, LatestTrade trade, StockInfo info) {
-		Position position = positions.computeIfAbsent(stock.getStockCode(),
-				code -> PositionReader.read(orderService.finishedOrders(code)));
+	private Decision decide(WatchedStock stock, LatestTrade trade, StockInfo info, Position position) {
 		Quote quote = new Quote(trade.price(), info.previousClose(), info.marketCap(),
 				trade.minute().map(minute -> new Quote.Minute(minute.amount(), minute.previousClose())));
 		return strategy.orElseThrow()

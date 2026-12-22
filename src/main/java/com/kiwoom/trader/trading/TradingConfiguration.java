@@ -2,6 +2,7 @@ package com.kiwoom.trader.trading;
 
 import java.time.Clock;
 
+import com.kiwoom.trader.client.KiwoomAccountClient;
 import com.kiwoom.trader.client.KiwoomStockClient;
 import com.kiwoom.trader.order.OrderService;
 import com.kiwoom.trader.realtime.KiwoomRealtimeClient;
@@ -24,10 +25,21 @@ class TradingConfiguration {
 	}
 
 	@Bean
+	Positions positions(OrderService orderService, PositionAdjustmentRepository adjustments) {
+		return new Positions(orderService, adjustments);
+	}
+
+	@Bean
+	TradingControl tradingControl(WatchedStockRepository watchedStocks, OrderService orderService,
+			KiwoomAccountClient accountClient, TradingEngine engine, Positions positions) {
+		return new TradingControl(watchedStocks, orderService, accountClient, engine, positions, Clock.systemUTC());
+	}
+
+	@Bean
 	TradingEngine tradingEngine(WatchedStockRepository watchedStocks, OrderService orderService,
 			KiwoomRealtimeClient realtimeClient, MinuteTurnoverTracker tracker, DailyStockInfo stockInfo,
-			TradingRules rules) {
+			TradingRules rules, Positions positions) {
 		return new TradingEngine(watchedStocks, orderService, realtimeClient, tracker, stockInfo,
-				rules.thresholds().map(TradingStrategy::new), Clock.systemUTC());
+				rules.thresholds().map(TradingStrategy::new), positions, Clock.systemUTC());
 	}
 }
