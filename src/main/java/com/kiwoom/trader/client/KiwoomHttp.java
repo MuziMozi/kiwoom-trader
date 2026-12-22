@@ -20,6 +20,8 @@ class KiwoomHttp {
 
 	private static final MediaType JSON_UTF8 = new MediaType("application", "json", StandardCharsets.UTF_8);
 
+	private static final int NO_RETURN_CODE = -1;
+
 	private final RestClient restClient;
 	private final JsonMapper jsonMapper;
 	private final RateLimiter rateLimiter;
@@ -45,14 +47,14 @@ class KiwoomHttp {
 				.exchange((request, response) -> read(apiId, response));
 		}
 		catch (ResourceAccessException e) {
-			throw new KiwoomApiException(apiId, Reason.OTHER, "서버에 연결하지 못했습니다");
+			throw new KiwoomApiException(apiId, Reason.UNCONFIRMED, "서버의 응답을 받지 못했습니다");
 		}
 	}
 
 	private Response read(String apiId, ClientHttpResponse response) throws IOException {
 		int status = response.getStatusCode().value();
 		JsonNode body = parse(response.getBody().readAllBytes());
-		int returnCode = body == null ? -1 : body.path("return_code").asInt(-1);
+		int returnCode = body == null ? NO_RETURN_CODE : body.path("return_code").asInt(NO_RETURN_CODE);
 		if (response.getStatusCode().is2xxSuccessful() && returnCode == 0) {
 			return new Response(response.getHeaders(), body);
 		}
@@ -79,6 +81,9 @@ class KiwoomHttp {
 		}
 		if (status == 401 || returnCode == 8005 || message.contains("[8005:")) {
 			return Reason.INVALID_TOKEN;
+		}
+		if (status >= 500 || returnCode == NO_RETURN_CODE) {
+			return Reason.UNCONFIRMED;
 		}
 		return Reason.OTHER;
 	}

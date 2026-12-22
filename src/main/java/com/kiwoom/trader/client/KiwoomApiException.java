@@ -8,6 +8,8 @@ public class KiwoomApiException extends RuntimeException {
 		RATE_LIMITED,
 		/** 토큰이 만료되었거나 유효하지 않음 */
 		INVALID_TOKEN,
+		/** 응답을 받지 못했거나 읽을 수 없어 처리됐는지 알 수 없음 */
+		UNCONFIRMED,
 		/** 그 밖의 실패 */
 		OTHER
 	}
