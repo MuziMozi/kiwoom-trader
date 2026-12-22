@@ -109,6 +109,16 @@ class KiwoomRealtimeClientTests {
 	}
 
 	@Test
+	@DisplayName("토큰을 받다가 예상하지 못한 오류가 나도 다시 접속한다")
+	void retriesWhenTokenFails() throws Exception {
+		when(tokenProvider.getToken()).thenThrow(new IllegalStateException("test")).thenReturn("token-1");
+
+		client.setStocks(Set.of("000001"));
+
+		assertThat(next().path("trnm").asString()).isEqualTo("LOGIN");
+	}
+
+	@Test
 	@DisplayName("서버가 조용히 멈추면 끊고 다시 접속한다")
 	void reconnectsWhenServerIsSilent() throws Exception {
 		client.close();

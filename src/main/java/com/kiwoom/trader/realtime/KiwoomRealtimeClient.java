@@ -106,7 +106,7 @@ public class KiwoomRealtimeClient implements AutoCloseable {
 		}
 		if (!started && !wanted.isEmpty()) {
 			started = true;
-			executor.scheduleWithFixedDelay(this::checkAlive, timing.heartbeat().toMillis(),
+			executor.scheduleWithFixedDelay(() -> run(this::checkAlive), timing.heartbeat().toMillis(),
 					timing.heartbeat().toMillis(), TimeUnit.MILLISECONDS);
 			connect();
 		}
@@ -127,6 +127,11 @@ public class KiwoomRealtimeClient implements AutoCloseable {
 		}
 		catch (KiwoomApiException e) {
 			reconnectLater(id, e.getMessage());
+			return;
+		}
+		catch (RuntimeException e) {
+			log.error("토큰을 받는 중 예상하지 못한 오류가 났습니다", e);
+			reconnectLater(id, "토큰을 받지 못했습니다");
 			return;
 		}
 		httpClient.newWebSocketBuilder()
@@ -244,7 +249,7 @@ public class KiwoomRealtimeClient implements AutoCloseable {
 		loggedIn = false;
 		listener.onInterrupted(stocks);
 		log.warn("실시간 연결이 끊겨 {}초 뒤 다시 접속합니다: {}", backoff.toSeconds(), reason);
-		executor.schedule(this::connect, backoff.toMillis(), TimeUnit.MILLISECONDS);
+		executor.schedule(() -> run(this::connect), backoff.toMillis(), TimeUnit.MILLISECONDS);
 		Duration doubled = backoff.multipliedBy(2);
 		backoff = doubled.compareTo(timing.maxBackoff()) > 0 ? timing.maxBackoff() : doubled;
 	}
