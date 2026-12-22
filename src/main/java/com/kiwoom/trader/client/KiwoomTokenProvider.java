@@ -13,7 +13,7 @@ import com.kiwoom.trader.client.KiwoomApiException.Reason;
 import tools.jackson.databind.JsonNode;
 
 /** 접근 토큰을 발급받아 메모리에만 보관하고, 만료 전에 새로 받는다. */
-class KiwoomTokenProvider {
+public class KiwoomTokenProvider {
 
 	static final String API_ID = "au10001";
 
@@ -34,7 +34,7 @@ class KiwoomTokenProvider {
 		this.clock = clock;
 	}
 
-	synchronized String getToken() {
+	public synchronized String getToken() {
 		if (token == null || !clock.instant().isBefore(expiresAt.minus(REFRESH_BEFORE))) {
 			issue();
 		}
@@ -42,7 +42,7 @@ class KiwoomTokenProvider {
 	}
 
 	/** 서버가 거절한 토큰을 버린다. 그 사이 다른 스레드가 새로 받은 토큰은 유지한다. */
-	synchronized void invalidate(String rejectedToken) {
+	public synchronized void invalidate(String rejectedToken) {
 		if (rejectedToken.equals(token)) {
 			token = null;
 		}

@@ -2,7 +2,7 @@
 
 키움 REST API와 WebSocket을 이용하는 국내 주식 자동매매 서비스입니다. OpenAPI+(Windows 전용 OCX)와 Python 매매 엔진으로 나뉘어 있던 이전 프로젝트를 Spring Boot 하나로 다시 만들고 있습니다.
 
-> 현재 단계: M1 키움 연결(토큰 발급, 잔고 조회). 매매 기능은 아직 없으며, 개발은 모의투자에서만 진행합니다.
+> 현재 단계: M2 실시간 시세(체결 수신, 1분 거래금액). 매매 기능은 아직 없으며, 개발은 모의투자에서만 진행합니다.
 
 ## 기술
 
@@ -23,6 +23,14 @@ JDK 17과 Docker Desktop이 필요합니다.
 
 ```
 gradlew.bat bootRun --args="--kiwoom.check=true"
+```
+
+### 실시간 시세 확인
+
+장중(09:00~15:30)에 종목코드를 넣고 실행하면 1분 거래금액을 10초마다 로그로 보여 줍니다. 첫 체결이 들어온 1분은 계산하지 않습니다.
+
+```
+gradlew.bat bootRun --args="--kiwoom.check-realtime=005930,000660"
 ```
 
 테스트는 `gradlew.bat build`로 실행합니다. MySQL 컨테이너는 자동으로 뜨고 사라집니다.
