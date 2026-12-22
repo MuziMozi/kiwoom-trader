@@ -19,19 +19,27 @@ class KiwoomClientConfiguration {
 	static final String BASE_URL = "https://mockapi.kiwoom.com";
 
 	@Bean
-	KiwoomAccountClient kiwoomAccountClient(KiwoomProperties properties, JsonMapper jsonMapper) {
+	KiwoomHttp kiwoomHttp(KiwoomProperties properties, JsonMapper jsonMapper) {
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
 		requestFactory.setReadTimeout(Duration.ofSeconds(10));
-		return accountClient(RestClient.builder().requestFactory(requestFactory), properties, jsonMapper,
-				Clock.systemUTC(), Sleeper::threadSleep);
+		return http(RestClient.builder().requestFactory(requestFactory), properties, jsonMapper,
+				Sleeper::threadSleep);
 	}
 
-	static KiwoomAccountClient accountClient(RestClient.Builder builder, KiwoomProperties properties,
-			JsonMapper jsonMapper, Clock clock, Sleeper sleeper) {
+	@Bean
+	KiwoomTokenProvider kiwoomTokenProvider(KiwoomHttp http, KiwoomProperties properties) {
+		return new KiwoomTokenProvider(http, properties, Clock.systemUTC());
+	}
+
+	@Bean
+	KiwoomAccountClient kiwoomAccountClient(KiwoomHttp http, KiwoomTokenProvider tokenProvider) {
+		return new KiwoomAccountClient(new KiwoomQueryClient(http, tokenProvider, Sleeper::threadSleep));
+	}
+
+	static KiwoomHttp http(RestClient.Builder builder, KiwoomProperties properties, JsonMapper jsonMapper,
+			Sleeper sleeper) {
 		RateLimiter rateLimiter = new RateLimiter(properties.minInterval(), System::nanoTime, sleeper);
-		KiwoomHttp http = new KiwoomHttp(builder.baseUrl(BASE_URL).build(), jsonMapper, rateLimiter);
-		KiwoomTokenProvider tokenProvider = new KiwoomTokenProvider(http, properties, clock);
-		return new KiwoomAccountClient(new KiwoomQueryClient(http, tokenProvider, sleeper));
+		return new KiwoomHttp(builder.baseUrl(BASE_URL).build(), jsonMapper, rateLimiter);
 	}
 }

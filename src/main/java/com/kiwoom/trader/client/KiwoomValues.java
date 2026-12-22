@@ -5,12 +5,12 @@ import java.math.BigDecimal;
 import com.kiwoom.trader.client.KiwoomApiException.Reason;
 
 /** 키움이 문자열로 보내는 숫자와 종목코드를 읽는다. 값이 없거나 이상하면 0으로 넘기지 않고 실패시킨다. */
-final class KiwoomValues {
+public final class KiwoomValues {
 
 	private KiwoomValues() {
 	}
 
-	static long parseAmount(String apiId, String field, String value) {
+	public static long parseAmount(String apiId, String field, String value) {
 		try {
 			return Long.parseLong(normalizeSign(value));
 		}
@@ -29,7 +29,7 @@ final class KiwoomValues {
 	}
 
 	/** "A005930" 이나 "005930_AL" 처럼 붙는 구분자를 떼고 6자리 코드만 남긴다. */
-	static String parseStockCode(String value) {
+	public static String parseStockCode(String value) {
 		String code = value.strip();
 		int suffix = code.indexOf('_');
 		if (suffix >= 0) {

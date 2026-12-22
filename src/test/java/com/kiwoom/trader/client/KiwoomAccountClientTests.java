@@ -181,9 +181,10 @@ class KiwoomAccountClientTests {
 	}
 
 	private KiwoomAccountClient client(String appKey, String secretKey) {
-		return KiwoomClientConfiguration.accountClient(builder,
-				new KiwoomProperties(appKey, secretKey, Duration.ZERO), JsonMapper.builder().build(), clock,
-				sleeps::add);
+		KiwoomProperties properties = new KiwoomProperties(appKey, secretKey, Duration.ZERO);
+		KiwoomHttp http = KiwoomClientConfiguration.http(builder, properties, JsonMapper.builder().build(), sleeps::add);
+		return new KiwoomAccountClient(
+				new KiwoomQueryClient(http, new KiwoomTokenProvider(http, properties, clock), sleeps::add));
 	}
 
 	private void expectToken(String token, String expiresAt) {
