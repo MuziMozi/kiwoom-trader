@@ -236,9 +236,16 @@ public class OrderService {
 
 	/** @param openNumbers fills 보다 먼저 조회한 미체결 주문번호 */
 	synchronized void applyTracking(List<Long> ids, Set<String> openNumbers, List<Fill> fills) {
+		boolean stopped = isStopped();
 		for (TradeOrder order : orders.findAllById(ids)) {
-			if (!order.getStatus().isFinished()) {
-				apply(order, openNumbers.contains(order.getOrderNumber()), fillsOf(order, fills));
+			if (order.getStatus().isFinished()) {
+				continue;
+			}
+			boolean open = openNumbers.contains(order.getOrderNumber());
+			apply(order, open, fillsOf(order, fills));
+			// 정지할 때 보낸 취소가 실패했을 수 있으므로 미체결로 남아 있으면 다시 취소한다
+			if (stopped && open && !order.getStatus().isFinished()) {
+				cancel(order);
 			}
 		}
 	}

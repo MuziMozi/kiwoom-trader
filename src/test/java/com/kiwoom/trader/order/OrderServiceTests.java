@@ -212,6 +212,36 @@ class OrderServiceTests {
 	}
 
 	@Test
+	@DisplayName("정지할 때 취소가 실패하면 미체결에서 사라질 때까지 다시 취소한다")
+	void retriesFailedCancelWhileStopped() {
+		buy(10, 10_000);
+		doThrow(new KiwoomApiException("kt10003", Reason.RATE_LIMITED, "한도 초과")).doNothing()
+			.when(client)
+			.cancelRemaining(any(), any());
+		service.stop();
+		assertThat(only().isCancelRequested()).isFalse();
+
+		track(List.of("0000001"));
+		assertThat(only().isCancelRequested()).isTrue();
+		for (int i = 0; i < 3; i++) {
+			track(List.of());
+		}
+
+		assertThat(only().getStatus()).isEqualTo(OrderStatus.CANCELED);
+		verify(client, times(2)).cancelRemaining("0000001", STOCK);
+	}
+
+	@Test
+	@DisplayName("정지하지 않았으면 미체결 주문을 취소하지 않는다")
+	void doesNotCancelWhileRunning() {
+		buy(10, 10_000);
+
+		track(List.of("0000001"));
+
+		verify(client, times(0)).cancelRemaining(any(), any());
+	}
+
+	@Test
 	@DisplayName("긴급 정지 중에는 매수와 매도를 모두 막고, 앱을 다시 켜도 유지한다")
 	void stopBlocksEverythingAndPersists() {
 		service.stop();
