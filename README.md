@@ -14,7 +14,7 @@ JDK 17과 Docker Desktop이 필요합니다.
 
 1. `.env.example`을 `.env`로 복사하고 MySQL 비밀번호 두 개를 채웁니다.
 2. Docker Desktop을 켭니다.
-3. `gradlew.bat bootRun`을 실행합니다. (macOS, Linux는 `./gradlew bootRun`)
+3. `.\gradlew.bat bootRun`을 실행합니다. (macOS, Linux는 `./gradlew bootRun`)
 4. http://localhost:8080 에 접속합니다. 아이디는 `user`, 비밀번호는 실행 로그에 출력됩니다.
 
 ### 키움 모의투자 연결 확인
@@ -22,7 +22,7 @@ JDK 17과 Docker Desktop이 필요합니다.
 `.env`에 모의투자 앱키 두 개(`KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY`)를 넣고 아래처럼 실행하면 토큰을 발급받아 잔고를 한 번 조회합니다. 로그에는 보유 종목 수만 남습니다.
 
 ```
-gradlew.bat bootRun --args="--kiwoom.check=true"
+.\gradlew.bat bootRun --args="--kiwoom.check=true"
 ```
 
 ### 실시간 시세 확인
@@ -30,10 +30,10 @@ gradlew.bat bootRun --args="--kiwoom.check=true"
 종목코드를 넣고 실행하면 장중에 1분 거래금액을 로그로 보여 주고, 15시 35분이 지나면 키움 1분봉과 자동으로 비교합니다. 결과는 `logs/realtime-check-result.txt`에 남습니다. 전날 밤에 켜 두어도 되지만 PC가 절전 모드로 들어가지 않아야 합니다.
 
 ```
-gradlew.bat bootRun --args="--kiwoom.check-realtime=005930,000660"
+.\gradlew.bat bootRun --args="--kiwoom.check-realtime=005930,000660"
 ```
 
-테스트는 `gradlew.bat build`로 실행합니다. MySQL 컨테이너는 자동으로 뜨고 사라집니다.
+테스트는 `.\gradlew.bat build`로 실행합니다. MySQL 컨테이너는 자동으로 뜨고 사라집니다.
 
 ## AI와 일하는 방식
 

@@ -47,6 +47,12 @@ class KiwoomClientConfiguration {
 		return new KiwoomChartClient(queryClient);
 	}
 
+	@Bean
+	KiwoomOrderClient kiwoomOrderClient(KiwoomHttp http, KiwoomQueryClient queryClient,
+			KiwoomTokenProvider tokenProvider) {
+		return new KiwoomOrderClient(http, queryClient, tokenProvider);
+	}
+
 	static KiwoomHttp http(RestClient.Builder builder, KiwoomProperties properties, JsonMapper jsonMapper,
 			Sleeper sleeper) {
 		RateLimiter rateLimiter = new RateLimiter(properties.minInterval(), System::nanoTime, sleeper);
