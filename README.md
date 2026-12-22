@@ -14,7 +14,7 @@ JDK 17과 Docker Desktop이 필요합니다.
 
 1. `.env.example`을 `.env`로 복사하고 MySQL 비밀번호 두 개를 채웁니다.
 2. Docker Desktop을 켭니다.
-3. `gradlew.bat bootRun`을 실행합니다. (macOS, Linux는 `./gradlew bootRun`)
+3. `.\gradlew.bat bootRun`을 실행합니다. (macOS, Linux는 `./gradlew bootRun`)
 4. http://localhost:8080 에 접속합니다. 아이디는 `user`, 비밀번호는 실행 로그에 출력됩니다.
 
 ### 키움 모의투자 연결 확인
@@ -38,7 +38,3 @@ JDK 17과 Docker Desktop이 필요합니다.
 ## AI와 일하는 방식
 
 사람이 규칙과 방향을 정하고 Claude Code가 구현과 검증을 맡습니다. 규칙은 [CLAUDE.md](CLAUDE.md), 과정은 [docs/ai-log.md](docs/ai-log.md)에 있습니다.
-
-## 매수 한도
-
-한 번에 1,000,000원, 하루 합계 10,000,000원이 기본값입니다. 바꾸려면 `.env`에 `TRADING_MAX_ORDER_AMOUNT`, `TRADING_MAX_DAILY_BUY_AMOUNT`를 원 단위로 적습니다. 규칙은 [주문 명세](docs/spec/orders.md)에 있습니다.

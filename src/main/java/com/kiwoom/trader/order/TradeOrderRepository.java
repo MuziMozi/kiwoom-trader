@@ -12,7 +12,7 @@ interface TradeOrderRepository extends JpaRepository<TradeOrder, Long> {
 
 	boolean existsByStockCodeAndStatusIn(String stockCode, Collection<OrderStatus> statuses);
 
-	long countByStockCodeAndOrderDateAndStatus(String stockCode, LocalDate orderDate, OrderStatus status);
+	List<TradeOrder> findByStockCodeAndOrderDateAndStatus(String stockCode, LocalDate orderDate, OrderStatus status);
 
 	List<TradeOrder> findByOrderDate(LocalDate orderDate);
 }

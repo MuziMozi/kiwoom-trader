@@ -149,6 +149,10 @@ public class TradeOrder {
 		return orderDate;
 	}
 
+	LocalDateTime getRequestedAt() {
+		return requestedAt;
+	}
+
 	public OrderStatus getStatus() {
 		return status;
 	}

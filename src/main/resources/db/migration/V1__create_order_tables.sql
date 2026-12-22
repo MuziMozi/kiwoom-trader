@@ -22,11 +22,13 @@ CREATE TABLE trade_order (
     INDEX ix_trade_order_stock (stock_code, order_date)
 );
 
-CREATE TABLE trading_switch (
-    id         INT         NOT NULL PRIMARY KEY,
-    stopped    BOOLEAN     NOT NULL,
-    changed_at DATETIME(6) NOT NULL
+CREATE TABLE trading_settings (
+    id                   INT         NOT NULL PRIMARY KEY,
+    stopped              BOOLEAN     NOT NULL COMMENT '긴급 정지',
+    max_order_amount     BIGINT      NULL COMMENT '한 번의 매수 한도(원). 정하기 전에는 NULL',
+    max_daily_buy_amount BIGINT      NULL COMMENT '하루 매수 한도(원). 정하기 전에는 NULL',
+    changed_at           DATETIME(6) NOT NULL
 );
 
--- 처음에는 정지 상태다. 사용자가 풀어야 주문이 나간다.
-INSERT INTO trading_switch (id, stopped, changed_at) VALUES (1, TRUE, CURRENT_TIMESTAMP(6));
+-- 처음에는 정지 상태이고 매수 한도가 없다. 사용자가 정해야 주문이 나간다.
+INSERT INTO trading_settings (id, stopped, changed_at) VALUES (1, TRUE, CURRENT_TIMESTAMP(6));

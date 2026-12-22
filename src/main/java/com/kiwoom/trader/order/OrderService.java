@@ -2,12 +2,15 @@ package com.kiwoom.trader.order;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import com.kiwoom.trader.client.KiwoomApiException;
 import com.kiwoom.trader.client.KiwoomApiException.Reason;
@@ -29,22 +32,22 @@ public class OrderService {
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final LocalTime OPEN = LocalTime.of(9, 0);
 	private static final LocalTime CLOSE = LocalTime.of(15, 30);
-	private static final int MAX_REJECTIONS = 3;
+	private static final int MAX_BUY_REJECTIONS = 3;
+	private static final Duration SELL_RETRY_INTERVAL = Duration.ofMinutes(1);
 	private static final int MISSES_TO_CANCEL = 3;
 	private static final int MISSES_TO_UNKNOWN = 5;
 
 	private final TradeOrderRepository orders;
-	private final TradingSwitchRepository switches;
+	private final TradingSettingsRepository settings;
 	private final KiwoomOrderClient client;
-	private final OrderLimits limits;
 	private final Clock clock;
+	private final Object settingsLock = new Object();
 
-	OrderService(TradeOrderRepository orders, TradingSwitchRepository switches, KiwoomOrderClient client,
-			OrderLimits limits, Clock clock) {
+	OrderService(TradeOrderRepository orders, TradingSettingsRepository settings, KiwoomOrderClient client,
+			Clock clock) {
 		this.orders = orders;
-		this.switches = switches;
+		this.settings = settings;
 		this.client = client;
-		this.limits = limits;
 		this.clock = clock;
 	}
 
@@ -101,14 +104,30 @@ public class OrderService {
 		if (orders.existsByStockCodeAndStatusIn(stockCode, OrderStatus.UNFINISHED)) {
 			return "끝나지 않은 주문이 있습니다";
 		}
-		LocalDate today = now.toLocalDate();
-		if (orders.countByStockCodeAndOrderDateAndStatus(stockCode, today, OrderStatus.REJECTED) >= MAX_REJECTIONS) {
-			return "오늘 주문이 " + MAX_REJECTIONS + "번 거부되었습니다";
+		List<TradeOrder> rejected = orders
+			.findByStockCodeAndOrderDateAndStatus(stockCode, now.toLocalDate(), OrderStatus.REJECTED)
+			.stream()
+			.filter(order -> order.isBuy() == buy)
+			.toList();
+		return buy ? whyBuyBlocked(rejected.size(), amount, now.toLocalDate()) : whySellBlocked(rejected, now);
+	}
+
+	/** 가진 주식을 못 파는 쪽이 더 위험하므로 횟수로 막지 않고 간격만 둔다. */
+	private static String whySellBlocked(List<TradeOrder> rejected, LocalDateTime now) {
+		LocalDateTime retryAfter = now.minus(SELL_RETRY_INTERVAL);
+		return rejected.stream().anyMatch(order -> order.getRequestedAt().isAfter(retryAfter))
+				? "매도가 거부된 지 1분이 지나지 않았습니다" : null;
+	}
+
+	private String whyBuyBlocked(int rejections, long amount, LocalDate today) {
+		if (rejections >= MAX_BUY_REJECTIONS) {
+			return "오늘 매수가 " + MAX_BUY_REJECTIONS + "번 거부되었습니다";
 		}
-		if (!buy) {
-			return null;
+		BuyLimits limits = getBuyLimits().orElse(null);
+		if (limits == null) {
+			return "매수 한도를 먼저 설정해 주세요";
 		}
-		if (amount > limits.maxOrderAmount()) {
+		if (amount > limits.perOrder()) {
 			return "한 번의 주문 한도를 넘습니다: " + amount + "원";
 		}
 		long boughtToday = orders.findByOrderDate(today)
@@ -116,7 +135,7 @@ public class OrderService {
 			.filter(TradeOrder::isBuy)
 			.mapToLong(TradeOrder::amountForLimit)
 			.sum();
-		if (boughtToday + amount > limits.maxDailyBuyAmount()) {
+		if (boughtToday + amount > limits.perDay()) {
 			return "하루 매수 한도를 넘습니다: 오늘 " + boughtToday + "원, 이번 " + amount + "원";
 		}
 		return null;
@@ -129,31 +148,45 @@ public class OrderService {
 	}
 
 	public boolean isStopped() {
-		return tradingSwitch().isStopped();
+		return currentSettings().isStopped();
+	}
+
+	/** 사용자가 아직 정하지 않았으면 비어 있다. 그동안 매수하지 않는다. */
+	public Optional<BuyLimits> getBuyLimits() {
+		return currentSettings().buyLimits();
+	}
+
+	/** 다음 주문부터 적용한다. */
+	public void changeBuyLimits(BuyLimits limits) {
+		changeSettings(current -> current.changeBuyLimits(limits, now()));
+		log.info("매수 한도를 바꿨습니다: 한 번 {}원, 하루 {}원", limits.perOrder(), limits.perDay());
 	}
 
 	/** 새 주문을 막고 접수된 미체결 주문을 취소한다. */
 	public void stop() {
 		// 보내는 중인 주문을 기다리지 않고 먼저 막는다
-		changeSwitch(true);
+		changeSettings(current -> current.changeStopped(true, now()));
 		log.warn("긴급 정지했습니다");
 		cancelAccepted();
 	}
 
 	public void resume() {
-		changeSwitch(false);
+		changeSettings(current -> current.changeStopped(false, now()));
 		log.warn("긴급 정지를 풀었습니다");
 	}
 
-	private void changeSwitch(boolean stopped) {
-		TradingSwitch tradingSwitch = tradingSwitch();
-		tradingSwitch.change(stopped, now());
-		switches.saveAndFlush(tradingSwitch);
+	/** 주문을 보내는 동안에도 긴급 정지가 바로 적용되도록 주문과 다른 잠금을 쓴다. */
+	private void changeSettings(Consumer<TradingSettings> change) {
+		synchronized (settingsLock) {
+			TradingSettings current = currentSettings();
+			change.accept(current);
+			settings.saveAndFlush(current);
+		}
 	}
 
-	private TradingSwitch tradingSwitch() {
-		return switches.findById(TradingSwitch.ID)
-			.orElseThrow(() -> new IllegalStateException("긴급 정지 상태를 읽을 수 없습니다"));
+	private TradingSettings currentSettings() {
+		return settings.findById(TradingSettings.ID)
+			.orElseThrow(() -> new IllegalStateException("매매 설정을 읽을 수 없습니다"));
 	}
 
 	private synchronized void cancelAccepted() {

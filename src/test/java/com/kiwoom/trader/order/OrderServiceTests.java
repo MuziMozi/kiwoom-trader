@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +47,9 @@ class OrderServiceTests {
 	@Autowired
 	private TradeOrderRepository orders;
 	@Autowired
-	private TradingSwitchRepository switches;
+	private TradingSettingsRepository settings;
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	private final KiwoomOrderClient client = mock(KiwoomOrderClient.class);
 	private final TestClock clock = new TestClock("2026-12-22T01:00:00Z");
@@ -56,9 +59,10 @@ class OrderServiceTests {
 	@BeforeEach
 	void startRunning() {
 		orders.deleteAll();
-		service = new OrderService(orders, switches, client, new OrderLimits(1_000_000, 1_500_000), clock);
+		service = new OrderService(orders, settings, client, clock);
 		tracker = new OrderTracker(service, client);
 		service.resume();
+		service.changeBuyLimits(new BuyLimits(1_000_000, 1_500_000));
 		when(client.buyAtMarket(any(), anyLong())).thenReturn("0000001");
 		when(client.sellAtMarket(any(), anyLong())).thenReturn("0000002");
 	}
@@ -211,7 +215,7 @@ class OrderServiceTests {
 	@DisplayName("긴급 정지 중에는 매수와 매도를 모두 막고, 앱을 다시 켜도 유지한다")
 	void stopBlocksEverythingAndPersists() {
 		service.stop();
-		OrderService restarted = new OrderService(orders, switches, client, new OrderLimits(1, 1), clock);
+		OrderService restarted = new OrderService(orders, settings, client, clock);
 
 		assertThat(buy(1, 10_000).type()).isEqualTo(Type.BLOCKED);
 		assertThat(submit(Decision.Type.SELL, 1, 10_000).type()).isEqualTo(Type.BLOCKED);
@@ -248,8 +252,8 @@ class OrderServiceTests {
 	}
 
 	@Test
-	@DisplayName("같은 종목이 하루에 3번 거부되면 더 주문하지 않는다")
-	void stopsAfterRepeatedRejections() {
+	@DisplayName("매수가 하루에 3번 거부되면 매수만 멈추고 매도는 막지 않는다")
+	void stopsBuyingAfterRepeatedRejections() {
 		when(client.buyAtMarket(any(), anyLong()))
 			.thenThrow(new KiwoomApiException("kt10000", Reason.OTHER, "증거금 부족"));
 
@@ -257,6 +261,50 @@ class OrderServiceTests {
 			assertThat(buy(1, 10_000).type()).isEqualTo(Type.REJECTED);
 		}
 		assertThat(buy(1, 10_000).type()).isEqualTo(Type.BLOCKED);
+		assertThat(submit(Decision.Type.STOP_LOSS, 1, 10_000).type()).isEqualTo(Type.ACCEPTED);
+	}
+
+	@Test
+	@DisplayName("거부된 매도는 횟수와 관계없이 1분마다 다시 시도한다")
+	void retriesRejectedSellEveryMinute() {
+		when(client.sellAtMarket(any(), anyLong()))
+			.thenThrow(new KiwoomApiException("kt10001", Reason.OTHER, "일시 오류"));
+
+		for (int i = 0; i < 5; i++) {
+			assertThat(submit(Decision.Type.STOP_LOSS, 1, 10_000).type()).isEqualTo(Type.REJECTED);
+			clock.now = clock.now.plusSeconds(59);
+			assertThat(submit(Decision.Type.STOP_LOSS, 1, 10_000).type()).isEqualTo(Type.BLOCKED);
+			clock.now = clock.now.plusSeconds(1);
+		}
+	}
+
+	@Test
+	@DisplayName("매수 한도를 정하기 전에는 매수만 막는다")
+	void buysNeedLimitsFirst() {
+		jdbc.update("UPDATE trading_settings SET max_order_amount = NULL, max_daily_buy_amount = NULL");
+
+		assertThat(service.getBuyLimits()).isEmpty();
+		assertThat(buy(1, 10_000).type()).isEqualTo(Type.BLOCKED);
+		assertThat(submit(Decision.Type.SELL, 1, 10_000).type()).isEqualTo(Type.ACCEPTED);
+	}
+
+	@Test
+	@DisplayName("바꾼 매수 한도는 다음 주문부터 적용되고 다시 켜도 유지된다")
+	void changedLimitsApplyToNextOrder() {
+		assertThat(buy(101, 10_000).type()).isEqualTo(Type.BLOCKED);
+
+		service.changeBuyLimits(new BuyLimits(1_010_000, 2_000_000));
+
+		assertThat(buy(101, 10_000).type()).isEqualTo(Type.ACCEPTED);
+		assertThat(new OrderService(orders, settings, client, clock).getBuyLimits())
+			.contains(new BuyLimits(1_010_000, 2_000_000));
+	}
+
+	@Test
+	@DisplayName("0원 이하이거나 하루 한도보다 큰 한 번의 한도는 받지 않는다")
+	void rejectsInvalidLimits() {
+		assertThatThrownBy(() -> new BuyLimits(0, 1)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new BuyLimits(2, 1)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
