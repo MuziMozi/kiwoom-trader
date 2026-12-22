@@ -179,6 +179,7 @@ public class OrderService {
 		cancelAccepted();
 	}
 
+	/** 잔고 비교와 주문 확인을 거치도록 TradingControl.resumeAll 로 부른다. */
 	public void resume() {
 		changeSettings(current -> current.changeStopped(false, now()));
 		log.warn("긴급 정지를 풀었습니다");

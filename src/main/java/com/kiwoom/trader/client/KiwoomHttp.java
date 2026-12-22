@@ -76,7 +76,8 @@ class KiwoomHttp {
 
 	/** 상세 코드는 return_msg 안에 "[8005:...]" 형태로 올 수 있다. */
 	private static Reason reason(int status, int returnCode, String message) {
-		if (status == 429 || returnCode == 5 || returnCode == 1700 || message.contains("[1700:")) {
+		if (status == 429 || returnCode == 5 || (returnCode >= 1700 && returnCode <= 1702)
+				|| message.contains("[1700:") || message.contains("[1701:") || message.contains("[1702:")) {
 			return Reason.RATE_LIMITED;
 		}
 		if (status == 401 || returnCode == 8005 || message.contains("[8005:")) {

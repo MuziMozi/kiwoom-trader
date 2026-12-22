@@ -34,6 +34,8 @@ public class WatchedStock {
 	private long budget;
 	private BigDecimal trailingStop;
 	private BigDecimal stopLoss;
+	private boolean paused;
+	private String pauseReason;
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "watched_stock_buy_phase", joinColumns = @JoinColumn(name = "stock_id"))
 	@OrderColumn(name = "phase_index")
@@ -74,6 +76,24 @@ public class WatchedStock {
 	public SellPlan sellPlan() {
 		return new SellPlan(sellPhases.stream().map(PhaseSetting::toPhase).toList(), trailingStop,
 				Optional.ofNullable(stopLoss));
+	}
+
+	void pause(String reason) {
+		paused = true;
+		pauseReason = reason;
+	}
+
+	void unpause() {
+		paused = false;
+		pauseReason = null;
+	}
+
+	public boolean isPaused() {
+		return paused;
+	}
+
+	public String getPauseReason() {
+		return pauseReason;
 	}
 
 	public String getStockCode() {
