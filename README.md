@@ -38,3 +38,7 @@ JDK 17과 Docker Desktop이 필요합니다.
 ## AI와 일하는 방식
 
 사람이 규칙과 방향을 정하고 Claude Code가 구현과 검증을 맡습니다. 규칙은 [CLAUDE.md](CLAUDE.md), 과정은 [docs/ai-log.md](docs/ai-log.md)에 있습니다.
+
+## 매매 기준 파일
+
+실제 매매 수치는 저장소에 없습니다. `trading-rules.example.properties`를 `trading-rules.properties`로 복사해 값을 채우세요. 파일이 없으면 앱은 시세만 받고 매매하지 않습니다.

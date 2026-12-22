@@ -19,6 +19,7 @@ public enum OrderStatus {
 
 	/** V1 마이그레이션의 unfinished_stock_code 와 같아야 한다. */
 	static final Set<OrderStatus> UNFINISHED = EnumSet.of(REQUESTED, ACCEPTED, UNKNOWN);
+	static final Set<OrderStatus> FINISHED = EnumSet.complementOf(EnumSet.copyOf(UNFINISHED));
 
 	public boolean isFinished() {
 		return !UNFINISHED.contains(this);

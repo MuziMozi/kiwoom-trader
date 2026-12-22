@@ -101,7 +101,7 @@ public class OrderService {
 		if (!isMarketOpen(now)) {
 			return "정규장 시간이 아닙니다";
 		}
-		if (orders.existsByStockCodeAndStatusIn(stockCode, OrderStatus.UNFINISHED)) {
+		if (hasUnfinishedOrder(stockCode)) {
 			return "끝나지 않은 주문이 있습니다";
 		}
 		List<TradeOrder> rejected = orders
@@ -145,6 +145,15 @@ public class OrderService {
 		DayOfWeek day = now.getDayOfWeek();
 		LocalTime time = now.toLocalTime();
 		return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY && !time.isBefore(OPEN) && time.isBefore(CLOSE);
+	}
+
+	public boolean hasUnfinishedOrder(String stockCode) {
+		return orders.existsByStockCodeAndStatusIn(stockCode, OrderStatus.UNFINISHED);
+	}
+
+	/** 오래된 것부터 */
+	public List<TradeOrder> finishedOrders(String stockCode) {
+		return orders.findByStockCodeAndStatusInOrderById(stockCode, OrderStatus.FINISHED);
 	}
 
 	public boolean isStopped() {

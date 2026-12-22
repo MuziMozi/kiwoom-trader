@@ -19,7 +19,7 @@ public class TradingStrategy {
 			if (today.equals(position.closedOn())) {
 				return Decision.waitFor("오늘 전량 매도한 종목");
 			}
-			return firstBuy(quote, buyPlan);
+			return firstBuy(quote, position, buyPlan);
 		}
 		if (sellPlan.stopLoss().isPresent() && position.isBelowAverageBy(quote.price(), sellPlan.stopLoss().get())) {
 			return new Decision(Type.STOP_LOSS, 0, position.quantity(), "현재가 %d원이 평균 매수가 %s원보다 %s%% 이상 낮음"
@@ -28,13 +28,16 @@ public class TradingStrategy {
 		if (position.sellsDone() > 0) {
 			return nextSell(quote, position, sellPlan);
 		}
+		if (position.buysDone() == 0) {
+			return firstBuy(quote, position, buyPlan);
+		}
 		if (position.buysDone() < buyPlan.phases().size()) {
 			return nextBuy(quote, position, buyPlan);
 		}
 		return firstSell(quote, position, sellPlan);
 	}
 
-	private Decision firstBuy(Quote quote, BuyPlan plan) {
+	private Decision firstBuy(Quote quote, Position position, BuyPlan plan) {
 		BigDecimal previousDayClose = BigDecimal.valueOf(quote.previousDayClose());
 		if (plan.budget() == 0) {
 			return Decision.waitFor("매수금액이 설정되지 않음");
@@ -54,7 +57,7 @@ public class TradingStrategy {
 		if (!Percent.isUpBy(quote.price(), BigDecimal.valueOf(minute.previousClose()), thresholds.buyMinuteRise())) {
 			return Decision.waitFor("직전 1분 종가 대비 상승률이 기준보다 낮음");
 		}
-		return buy(quote, plan, 0, "현재가 %d원, 전일 종가 %d원, 1분 거래금액 %d원, 직전 1분 종가 %d원".formatted(quote.price(),
+		return buy(quote, position, plan, 0, "현재가 %d원, 전일 종가 %d원, 1분 거래금액 %d원, 직전 1분 종가 %d원".formatted(quote.price(),
 				quote.previousDayClose(), minute.amount(), minute.previousClose()));
 	}
 
@@ -64,12 +67,13 @@ public class TradingStrategy {
 		if (!Percent.isDownBy(quote.price(), position.lastBuyPrice(), drop)) {
 			return Decision.waitFor("%d차 매수가까지 내리지 않음".formatted(index + 1));
 		}
-		return buy(quote, plan, index, "현재가 %d원이 직전 매수 체결가 %s원보다 %s%% 이상 낮음".formatted(quote.price(),
+		return buy(quote, position, plan, index, "현재가 %d원이 직전 매수 체결가 %s원보다 %s%% 이상 낮음".formatted(quote.price(),
 				position.lastBuyPrice().toPlainString(), drop));
 	}
 
-	private static Decision buy(Quote quote, BuyPlan plan, int index, String reason) {
-		long quantity = plan.quantity(index, quote.price());
+	private static Decision buy(Quote quote, Position position, BuyPlan plan, int index, String reason) {
+		long remaining = position.remainingToOrder(true);
+		long quantity = remaining > 0 ? remaining : plan.quantity(index, quote.price());
 		if (quantity == 0) {
 			return Decision.waitFor("%d차 매수금액이 1주 가격보다 적음".formatted(index + 1));
 		}
